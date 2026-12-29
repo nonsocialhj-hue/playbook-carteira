@@ -450,12 +450,14 @@ const TEXTO_NUVEM = {
 /* ---------- cotações automáticas (brapi.dev), só na versão hospedada fora do Claude ---------- */
 const CH_COT = CH + ':cotacao', TICKER = /^[A-Z]{4}\d{1,2}$/;
 class ErroCot extends Error { constructor(tipo, m) { super(m); this.tipo = tipo; } }
-async function cotar(ticker, token, tentou) {
+/* No plano grátis, a cotação de FII sai pelo endereço geral; a de ação, pelo de ações. */
+const enderecoCot = (t, fii) => 'https://brapi.dev/api/' + (fii ? 'quote/' : 'v2/stocks/quote?symbols=') + encodeURIComponent(t);
+async function cotar({ ticker, fii }, token, tentou) {
   const corta = new AbortController(), h = setTimeout(() => corta.abort(), 15000); let r;
-  try { r = await fetch('https://brapi.dev/api/v2/stocks/quote?symbols=' + encodeURIComponent(ticker), { headers: { Authorization: 'Bearer ' + token }, signal: corta.signal, cache: 'no-store' }); }
+  try { r = await fetch(enderecoCot(ticker, fii), { headers: { Authorization: 'Bearer ' + token }, signal: corta.signal, cache: 'no-store' }); }
   catch { throw new ErroCot('rede', 'Não consegui falar com a brapi.dev. Confira a internet.'); } finally { clearTimeout(h); }
   if (r.status === 401) throw new ErroCot('token', 'A brapi.dev recusou o token. Copie de novo no painel deles.');
-  if (r.status === 429) { const s = +r.headers.get('Retry-After') || 3; if (!tentou && s <= 10) { await new Promise((k) => setTimeout(k, s * 1000)); return cotar(ticker, token, true); } throw new ErroCot('cota', 'O limite de consultas da brapi.dev foi atingido.'); }
+  if (r.status === 429) { const s = +r.headers.get('Retry-After') || 3; if (!tentou && s <= 10) { await new Promise((k) => setTimeout(k, s * 1000)); return cotar({ ticker, fii }, token, true); } throw new ErroCot('cota', 'O limite de consultas da brapi.dev foi atingido.'); }
   if (r.status === 404 || r.status === 400 || r.status === 403) return null;
   if (!r.ok) throw new ErroCot('rede', 'A brapi.dev está fora do ar agora.');
   const j = await r.json().catch(() => null), x = (j?.results || []).find((k) => (k.symbol || k.requestedSymbol) === ticker || k.requestedSymbol === ticker), d = x?.data || x, preco = d?.regularMarketPrice;
@@ -467,12 +469,12 @@ async function cotar(ticker, token, tentou) {
 function useCotacoes(sRef, aplicar, avisar) {
   const existe = !window.claude?.use, [c, setC] = useState(() => ler(CH_COT) || {}), [indo, setIndo] = useState(false), trava = useRef(false), fn = useRef();
   const por = (o) => { const n = { ...(ler(CH_COT) || {}), ...o }; gravar(CH_COT, n); setC(n); return n; };
-  const lista = () => [...new Set(sRef.current.ativos.filter((a) => a.classe !== 'caixa' && TICKER.test(a.ticker)).map((a) => a.ticker))];
+  const lista = () => [...new Map(sRef.current.ativos.filter((a) => a.classe !== 'caixa' && TICKER.test(a.ticker)).map((a) => [a.ticker, { ticker: a.ticker, fii: a.classe === 'fii' }])).values()];
   const buscar = async (manual) => {
     if (trava.current) return; trava.current = true; setIndo(true);
     const mes = M.hoje().slice(0, 7), ini = ler(CH_COT) || {}, ok = [], sem = []; let usadas = ini.mes === mes ? ini.usadas || 0 : 0, erro = null;
     por({ tentativa: Date.now(), mes, usadas });
-    for (const t of lista()) { try { usadas++; const q = await cotar(t, ini.token); q ? ok.push(q) : sem.push(t); } catch (e) { erro = { tipo: e.tipo || 'rede', texto: e.tipo ? e.message : 'A resposta da brapi.dev veio em um formato inesperado.' }; break; } }
+    for (const t of lista()) { try { usadas++; const q = await cotar(t, ini.token); q ? ok.push(q) : sem.push(t.ticker); } catch (e) { erro = { tipo: e.tipo || 'rede', texto: e.tipo ? e.message : 'A resposta da brapi.dev veio em um formato inesperado.' }; break; } }
     const r = ok.length ? aplicar(ok) : { n: 0, avisos: [] };
     por({ usadas, sem: erro ? ini.sem || [] : sem, erro, ...(ok.length || !erro ? { ultima: Date.now() } : {}), ...(r.avisos.length ? { avisos: r.avisos } : {}) });
     trava.current = false; setIndo(false);
@@ -485,7 +487,7 @@ function useCotacoes(sRef, aplicar, avisar) {
     if (M.deveCotar(agora, k.ultima, n)) buscar(false); };
   useEffect(() => { if (!existe) return; const f = () => fn.current(), h = setInterval(f, 60000); f(); document.addEventListener('visibilitychange', f); return () => { clearInterval(h); document.removeEventListener('visibilitychange', f); }; }, []);
   return { existe, indo, ligada: existe && !!c.token, c, n: lista().length, buscar, intervalo: M.intervaloCotacao(lista().length),
-    ligar: async (token) => { const t = lista()[0] || 'ITUB4', q = await cotar(t, token); por({ token, erro: null, ultima: 0, tentativa: 0 }); if (!sRef.current.exemplo) buscar(true); return q; },
+    ligar: async (token) => { const t = lista()[0] || { ticker: 'ITUB4', fii: false }, q = await cotar(t, token); por({ token, erro: null, ultima: 0, tentativa: 0 }); if (!sRef.current.exemplo) buscar(true); return q; },
     desligar: () => { apagar(CH_COT); setC({}); }, limparAvisos: () => por({ avisos: [] }) };
 }
 
@@ -503,7 +505,7 @@ const JCotacao = ({ fechar }) => {
   const ligar = async (e) => { e.preventDefault(); const k = t.trim().replace(/^Bearer\s+/i, ''); if (!k) return setErro('Cole o token da brapi.dev.'); if (!/^[\x21-\x7e]+$/.test(k)) return setErro('Este token tem espaços ou caracteres inválidos. Copie de novo.'); setVai(true); setErro(''); try { await cot.ligar(k); fechar(); } catch (x) { setErro(x.message); setVai(false); } };
   const h = cot.intervalo >= 90 ? `${nf(0, 1)(cot.intervalo / 60)} horas` : `${cot.intervalo} minutos`;
   return html`<${Janela} titulo="Preços automáticos da B3" sub="Ações e FIIs, pela brapi.dev. O saldo da renda fixa continua manual." fechar=${fechar}><form onSubmit=${ligar} className="grid gap-4">
-    <ol className="list-decimal pl-5 grid gap-1.5 text-[15px]"><li>Crie uma conta gratuita em <a className=${link} href="https://brapi.dev/dashboard" target="_blank" rel="noopener noreferrer">brapi.dev/dashboard</a>.</li><li>No painel, copie o token em Chaves de API.</li><li>Cole aqui e ligue.</li></ol>
+    <ol className="list-decimal pl-5 grid gap-1.5 text-[15px]"><li>Crie uma conta gratuita em <a className=${link} href="https://brapi.dev/dashboard" target="_blank" rel="noopener noreferrer">brapi.dev/dashboard</a>.</li><li>No painel, copie o token em Chaves de API.</li><li>Cole aqui e ligue. O mesmo token serve para ações e FIIs.</li></ol>
     <${Campo} id="ct-t" rotulo=${cot.ligada ? 'Trocar o token' : 'Token da brapi.dev'} erro=${erro} dica="Fica só neste navegador. Não entra no backup nem no GitHub."><input id="ct-t" type="password" autoComplete="off" className="campo" value=${t} onChange=${(e) => setT(e.target.value)} placeholder=${cot.ligada ? 'Um token já está salvo' : ''} /><//>
     <p className="text-[15px] text-fraco">Com ${cot.n} ${cot.n === 1 ? 'ativo' : 'ativos'}, o app busca a cada ${h} durante o pregão e uma vez após o fechamento, enquanto estiver aberto. Assim o plano gratuito, de ${nf(0, 0)(M.COTA.mes)} consultas por mês, é suficiente. Os preços têm atraso de cerca de 30 minutos.${cot.ligada ? ` Usadas neste mês, neste aparelho: ${c.mes === M.hoje().slice(0, 7) ? c.usadas || 0 : 0}.` : ''}</p>
     <${Rodape}>${cot.ligada && html`<${Btn} nu className="!text-critico mr-auto !px-0" onClick=${() => { cot.desligar(); fechar(); avisar('Preços automáticos desligados.', 'ok'); }}>Desligar<//>`}<${Btn} onClick=${fechar}>Cancelar<//><${Btn} forte type="submit" disabled=${vai}>${vai ? 'Testando…' : cot.ligada ? 'Salvar token' : 'Testar e ligar'}<//><//></form><//>`;
