@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Playbook de Carteira</title>
+<meta name="claude:search" content="Painel em português para gerir uma carteira brasileira de ações, FIIs sem venda e caixa em renda fixa. Mostra o peso de cada bloco contra alvo e banda, monta a fila de aporte do mês por déficit de peso, avisa quando uma ação dispara o gatilho duplo de venda parcial e registra compras, vendas e dividendos. Tem checklist, histórico, backup em JSON e CSV. Também: controle de carteira, rebalanceamento, buy and hold.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#0e1116);--sup:light-dark(#f4f5f7,#181c23);--linha:light-dark(#dfe2e7,#2c323c);--borda:light-dark(#8a919c,#6b7481);
+--ink:light-dark(#11151b,#eef1f5);--fraco:light-dark(#59616c,#a3acb9);
+--acao:light-dark(#257de0,#338ced);--fii:light-dark(#f47230,#e76624);--caixa:light-dark(#00b894,#00a888);
+--critico:light-dark(#b3202b,#ff9a9b);--criticobg:light-dark(#fdeaea,#3a1a1d);
+--aviso:light-dark(#7a4b00,#f7c65c);--avisobg:light-dark(#fff3d6,#33280f);
+--bom:light-dark(#006c10,#6fd07d);--info:light-dark(#1757ac,#84b9f3);--infobg:light-dark(#e6f0fd,#14263d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+#abertura{padding:24px max(4vw,16px)}#abertura h1{font-size:20px;font-weight:800;margin:0 0 6px}#abertura p{margin:0;color:var(--fraco)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.11/dist/index.global.js"></script>
+<style type="text/tailwindcss">
+@theme inline{
+--font-sans:Figtree,system-ui,sans-serif;
+--color-bg:var(--bg);--color-sup:var(--sup);--color-linha:var(--linha);--color-borda:var(--borda);--color-ink:var(--ink);--color-fraco:var(--fraco);
+--color-acao:var(--acao);--color-fii:var(--fii);--color-caixa:var(--caixa);--color-critico:var(--critico);--color-criticobg:var(--criticobg);
+--color-aviso:var(--aviso);--color-avisobg:var(--avisobg);--color-bom:var(--bom);--color-info:var(--info);--color-infobg:var(--infobg)}
+@layer base{
+*{min-width:0}button{cursor:pointer}button:disabled{cursor:not-allowed}
+:focus-visible{outline:2px solid var(--info);outline-offset:2px}
+table{font-variant-numeric:tabular-nums}
+dialog{margin:auto;color:var(--ink);background:var(--bg)}dialog::backdrop{background:rgb(0 0 0/.5)}
+}
+@layer components{
+.campo{@apply block w-full h-11 rounded-lg border border-borda bg-bg px-3 text-base text-ink tabular-nums}
+.btn{@apply inline-flex items-center justify-center gap-2 min-h-11 rounded-lg px-4 text-[15px] font-semibold border border-borda bg-bg text-ink hover:bg-sup disabled:opacity-45}
+.btn-forte{@apply bg-ink text-bg border-ink hover:bg-ink hover:opacity-85}
+.btn-nu{@apply border-transparent bg-transparent px-3 text-fraco hover:text-ink}
+.faixa{padding-inline:max(4vw,16px)}.miolo{max-width:1240px;margin-inline:auto}
+.rolar{overflow-x:auto}
+.t th{@apply text-left text-[13px] font-medium text-fraco py-2 px-3 whitespace-nowrap}
+.t td{@apply py-2.5 px-3 border-t border-linha align-middle}
+.t th:first-child,.t td:first-child{padding-left:0}.t th:last-child,.t td:last-child{padding-right:0}
+}
+</style>
+</head>
+<body>
+<div id="app"><div id="abertura"><h1>Playbook de Carteira</h1><p>Abrindo sua carteira…</p></div></div>
+<script src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/prop-types@15.8.1/prop-types.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/recharts@2.15.0/umd/Recharts.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
+<script src="motor.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
