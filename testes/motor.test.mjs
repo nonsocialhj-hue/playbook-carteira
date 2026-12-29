@@ -36,4 +36,12 @@ ok('CSV ida e volta',()=>{const s=M.exemplo();const r=M.aplicarCSV(s,M.lerCSV(M.
 ok('sem caixa/zerada',()=>{const s=M.vazio();const p=M.plano(s,{...e0,aporte:1000});M.resumo(s);M.alertas(s,{pct:String,pp:String,q:String,r:String});const n=M.executar(s,{aporte:1000,dividendos:0,itens:[]});assert.equal(M.resumo(n).total,1000)});
 ok('ajustar alvos',()=>{const s=M.exemplo();s.ativos[0].alvo=33;const n=M.ajustarAlvos(s);perto(n.ativos.reduce((t,a)=>t+a.alvo,0),100)});
 ok('ciclo',()=>{const c={itens:[{id:'a',t:'x'}],ciclo:'2026-11',feitos:['a'],hist:[]};const v=M.virarCiclo(c,'2026-12');assert.deepEqual(v.feitos,[]);assert.equal(v.hist[0].n,1)});
-const R=M.resumo(M.exemplo());console.log(R.linhas.map(l=>`${l.ticker} ${l.peso.toFixed(1)}/${l.alvo} ${l.sinal}`).join(' | '),R.por['ex-ITUB4'].venda);
+const T=(x)=>Date.parse(x+'-03:00');
+ok('cotação: horário do pregão e fechamento',()=>{
+ assert.equal(M.deveCotar(T('2026-12-29T11:00'),0,6),true); assert.equal(M.deveCotar(T('2026-12-29T11:00'),0,0),false);
+ const i=M.intervaloCotacao(6); assert.equal(M.deveCotar(T('2026-12-29T14:00'),T('2026-12-29T14:00')-(i-1)*6e4,6),false); assert.equal(M.deveCotar(T('2026-12-29T14:00'),T('2026-12-29T14:00')-i*6e4,6),true);
+ assert.equal(M.deveCotar(T('2026-12-29T19:00'),T('2026-12-29T18:00'),6),true); assert.equal(M.deveCotar(T('2026-12-29T23:00'),T('2026-12-29T18:31'),6),false);
+ assert.equal(M.deveCotar(T('2026-12-30T08:00'),T('2026-12-29T18:31'),6),false); assert.equal(M.deveCotar(T('2026-12-30T08:00'),T('2026-12-29T17:00'),6),true);
+ assert.equal(M.deveCotar(T('2027-01-03T12:00'),T('2027-01-01T19:00'),6),false); assert.equal(M.deveCotar(T('2027-01-04T09:00'),T('2027-01-01T19:00'),6),false)});
+ok('cotação: um mês inteiro aberto cabe na cota',()=>{for(const n of [1,3,6,10,15,20]){let u=0,g=0;for(let t=T('2026-10-01T00:00');t<T('2026-11-01T00:00');t+=6e4)if(M.deveCotar(t,u,n)){u=t;g+=n}assert.ok(g<=1000,n+': '+g)}});
+ok('cotação aplicada',()=>{const s=M.exemplo();s.ativos[1].max=0;const c0=s.ativos.at(-1).qtd,r=M.aplicarCotacoes(s,[{ticker:'ITUB4',preco:42,max:45,em:'2026-12-29'},{ticker:'WEGE3',preco:12,max:60},{ticker:'XXXX3',preco:9}]);assert.equal(r.n,2);assert.equal(r.s.ativos[1].preco,42);assert.equal(r.s.ativos[1].max,45);assert.equal(r.s.ativos[1].pm,31);assert.equal(r.s.ativos[2].max,56);assert.equal(r.avisos[0].ticker,'WEGE3');assert.equal(r.s.ativos.at(-1).qtd,c0);assert.equal(M.limpar(JSON.parse(JSON.stringify(r.s))).ativos[1].maxAuto,true)});

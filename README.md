@@ -17,4 +17,8 @@ Não há etapa de build. Para abrir localmente: `python3 -m http.server` e acess
 
 A carteira fica no `localStorage` do navegador de quem usa e nunca é enviada a este repositório. Cada navegador tem a sua. Para levar a outro aparelho, use **Dados > Exportar JSON** e importe lá.
 
+## Preços automáticos
+
+Ações e FIIs podem ser atualizados pela [brapi.dev](https://brapi.dev). Em **Carteira > Ligar**, cole um token gratuito. O token fica só no `localStorage`, fora do backup, e **nunca deve ser colocado neste repositório**. O app espaça as buscas para caber em 1.000 consultas por mês (`COTA`, em `motor.js`).
+
 Ferramenta de organização e simulação. Não é recomendação de investimento e não substitui a apuração fiscal oficial nem o contador.

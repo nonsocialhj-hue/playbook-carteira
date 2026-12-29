@@ -231,6 +231,7 @@ const Carteira = () => {
   const ev = [...s.eventos].reverse().sort((a, b) => (a.data < b.data ? 1 : a.data > b.data ? -1 : 0));
   return html`<div><section className="faixa pt-7 pb-10"><div className="miolo">
     <div className="flex flex-wrap items-center justify-between gap-3 mb-5"><h1 className="text-[32px] font-extrabold leading-tight">Carteira</h1><div className="flex flex-wrap gap-2"><${Btn} onClick=${() => abrir('provento')}><${Icone} n="moeda" />Lançar dividendo<//><${Btn} onClick=${() => abrir('precos')}>Atualizar preços<//><${Btn} forte onClick=${() => abrir('ativo')}><${Icone} n="mais" />Adicionar ativo<//></div></div>
+    <${FaixaCotacao} />
     <div className="flex flex-wrap gap-3 mb-5"><div className="w-full sm:w-auto"><${Seg} rotulo="Classe" valor=${filtro} onValor=${setF} opcoes=${[['todos', 'Todos'], ['acao', 'Ações'], ['fii', 'FIIs'], ['caixa', 'Caixa']]} /></div><input id="c-busca" type="search" aria-label="Buscar ticker" placeholder="Buscar ticker" className="campo sm:!w-48" value=${busca} onChange=${(e) => setB(e.target.value)} /></div>
     ${(Math.abs(soma - 100) > 0.05 || blocosRuins.length > 0) && s.ativos.length > 0 && html`<div className="rounded-xl bg-infobg px-4 py-3 mb-6 flex flex-wrap items-center justify-between gap-2"><p className="text-[15px] flex-1 min-w-64"><b>Os alvos dos ativos não batem com os blocos.</b> ${blocosRuins.map((b) => `${b.nome}: ativos somam ${F.pct(b.somaAlvos)}, bloco pede ${F.pct(b.alvo)}`).join('. ') || `Soma atual: ${F.pct(soma)}`}.</p><${Btn} mini onClick=${() => comitar(M.ajustarAlvos(s), 'Alvos ajustados aos blocos.')}>Ajustar na proporção<//></div>`}
     ${mostrar.map((k) => { const b = R.blocos[k], ls = R.linhas.filter((l) => l.classe === k && acha(l)).sort((x, y) => y.valor - x.valor), cx = k === 'caixa'; if (busca && !ls.length) return null;
@@ -303,7 +304,7 @@ const Checklists = () => {
 
 /* ---------- Dados e backup ---------- */
 const Dados = () => {
-  const { s, comitar, avisar, abrir, nuvem, carregarExemplo, voltar, podeVoltar, zerar } = useApp(), arq = useRef(), [txt, setTxt] = useRasc('imp', ''), [msg, setMsg] = useState(null);
+  const { s, comitar, avisar, abrir, nuvem, cot, carregarExemplo, voltar, podeVoltar, zerar } = useApp(), arq = useRef(), [txt, setTxt] = useRasc('imp', ''), [msg, setMsg] = useState(null);
   const nome = (t, x) => `playbook-carteira-${t}-${M.hoje()}.${x}`;
   const salvar = async (filename, data) => {
     if (!window.claude?.use) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data])); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); return; }
@@ -328,6 +329,7 @@ const Dados = () => {
       <div className="grid gap-3 content-start"><${T}>Exemplo e recomeço<//><p className="text-fraco">O exemplo traz KLBN4, ITUB4, WEGE3, dois FIIs e Tesouro Selic, com preços ilustrativos. Sua carteira fica guardada e volta com um clique.</p>
         <div className="flex flex-wrap gap-2">${podeVoltar && html`<${Btn} forte onClick=${voltar}>Voltar à minha carteira<//>`}<${Btn} onClick=${carregarExemplo}>Carregar exemplo inicial<//><${Btn} onClick=${() => abrir('confirmar', { titulo: 'Apagar tudo e começar do zero?', texto: 'Ativos, lançamentos, fotos e regras voltam ao início. Exporte um JSON antes se quiser guardar.', ok: 'Apagar e recomeçar', f: zerar })}>Começar do zero<//></div></div>
       <div className="grid gap-3 content-start"><${T}>Onde seus dados ficam<//><p className="text-fraco">${nuvem.texto}</p></div>
+      <div className="grid gap-3 content-start"><${T}>Preços automáticos<//><p className="text-fraco">${!cot.existe ? 'Funcionam na versão do site no GitHub. Aqui dentro do Claude a página não pode acessar outros sites, então os preços são manuais.' : cot.ligada ? 'Ligados neste navegador, pela brapi.dev.' : 'Desligados. O app pode buscar os preços de ações e FIIs na brapi.dev.'}</p>${cot.existe && html`<${Btn} className="justify-self-start" onClick=${() => abrir('cotacao')}>${cot.ligada ? 'Ajustar' : 'Ligar'}<//>`}</div>
     </div></div></section>
     <section className="faixa py-9 bg-sup"><div className="miolo"><${Titulo} sub="Uma por dia, usadas no gráfico de evolução.">Fotos do patrimônio<//>${s.snapshots.length ? html`<div className="rolar max-h-96"><table className="t w-full text-[15px]"><thead><tr><th>Data</th><th className="!text-right">Ações</th><th className="!text-right">FIIs</th><th className="!text-right">Caixa</th><th /></tr></thead><tbody>${[...s.snapshots].reverse().map((x) => html`<tr key=${x.d}><td>${dataBR(x.d)}</td>${['a', 'f', 'c'].map((k) => html`<td key=${k} className="text-right">${nf(0, 0)(x[k])}</td>`)}<td className="text-right"><button type="button" aria-label=${`Apagar foto de ${dataBR(x.d)}`} className="size-11 inline-grid place-items-center text-fraco hover:text-ink" onClick=${() => comitar({ ...M.copia(s), snapshots: s.snapshots.filter((y) => y.d !== x.d) }, 'Foto apagada.')}><${Icone} n="lixo" /></button></td></tr>`)}</tbody></table></div>` : html`<p className="text-fraco">Nenhuma foto ainda.</p>`}</div></section></div>`;
 };
@@ -349,7 +351,7 @@ const JAtivo = ({ alvo, classe, fechar }) => {
     <${Campo} id="a-q" rotulo="Quantidade"><${Num} id="a-q" valor=${v.qtd} onValor=${(x) => m({ qtd: x })} /><//>
     <${Campo} id="a-pm" rotulo="Preço médio"><${Num} id="a-pm" pre="R$" valor=${v.pm} onValor=${(x) => m({ pm: x })} /><//>
     <${Campo} id="a-p" rotulo="Preço atual"><${Num} id="a-p" pre="R$" valor=${v.preco} onValor=${(x) => m({ preco: x })} /><//>
-    <${Campo} id="a-m" rotulo="Máxima de referência" dica="Opcional. Sem ela, o desconto usa o PM."><${Num} id="a-m" pre="R$" valor=${v.max} onValor=${(x) => m({ max: x })} /><//>`}
+    <${Campo} id="a-m" rotulo="Máxima de referência" dica=${v.maxAuto ? 'Máxima de 52 semanas, atualizada sozinha.' : 'Opcional. Sem ela, o desconto usa o PM.'}><${Num} id="a-m" pre="R$" valor=${v.max} onValor=${(x) => m({ max: x, maxAuto: false })} /><//>`}
     <${Campo} id="a-al" rotulo="Peso alvo" dica=${`Do patrimônio total. Restam ${F.pct(Math.max(0, b.alvo - outros))} do alvo de ${M.BLOCOS[v.classe]}.`}><${Num} id="a-al" suf="%" valor=${v.alvo} onValor=${(x) => m({ alvo: x })} casas=${2} /><//>
     ${!cx && html`<${Campo} id="a-s" rotulo="Status da tese"><select id="a-s" className="campo" value=${v.status} onChange=${(e) => m({ status: e.target.value })}><option value="ok">OK</option><option value="revisar">Revisar</option></select><//>`}
     ${v.classe === 'acao' && html`<${Campo} id="a-pp" rotulo="Papel"><select id="a-pp" className="campo" value=${v.papel || 'nucleo'} onChange=${(e) => m({ papel: e.target.value })}><option value="nucleo">Núcleo</option><option value="tatico">Tático</option></select><//>`}
@@ -445,6 +447,68 @@ const TEXTO_NUVEM = {
   cheio: ['Cópia na conta cheia', 'Salvos neste navegador. O histórico passou do tamanho que a cópia na conta aceita: exporte o JSON e apague lançamentos antigos.'],
 };
 
+/* ---------- cotações automáticas (brapi.dev), só na versão hospedada fora do Claude ---------- */
+const CH_COT = CH + ':cotacao', TICKER = /^[A-Z]{4}\d{1,2}$/;
+class ErroCot extends Error { constructor(tipo, m) { super(m); this.tipo = tipo; } }
+async function cotar(ticker, token, tentou) {
+  const corta = new AbortController(), h = setTimeout(() => corta.abort(), 15000); let r;
+  try { r = await fetch('https://brapi.dev/api/v2/stocks/quote?symbols=' + encodeURIComponent(ticker), { headers: { Authorization: 'Bearer ' + token }, signal: corta.signal, cache: 'no-store' }); }
+  catch { throw new ErroCot('rede', 'Não consegui falar com a brapi.dev. Confira a internet.'); } finally { clearTimeout(h); }
+  if (r.status === 401) throw new ErroCot('token', 'A brapi.dev recusou o token. Copie de novo no painel deles.');
+  if (r.status === 429) { const s = +r.headers.get('Retry-After') || 3; if (!tentou && s <= 10) { await new Promise((k) => setTimeout(k, s * 1000)); return cotar(ticker, token, true); } throw new ErroCot('cota', 'O limite de consultas da brapi.dev foi atingido.'); }
+  if (r.status === 404 || r.status === 400 || r.status === 403) return null;
+  if (!r.ok) throw new ErroCot('rede', 'A brapi.dev está fora do ar agora.');
+  const j = await r.json().catch(() => null), x = (j?.results || []).find((k) => (k.symbol || k.requestedSymbol) === ticker || k.requestedSymbol === ticker), d = x?.data || x, preco = d?.regularMarketPrice;
+  if (typeof preco !== 'number' || !(preco > 0) || (d.currency && d.currency !== 'BRL')) return null;
+  const t = Date.parse(d.regularMarketTime);
+  return { ticker, preco, max: typeof d.fiftyTwoWeekHigh === 'number' ? d.fiftyTwoWeekHigh : 0, em: t ? M.relogioB3(t).d : M.hoje() };
+}
+
+function useCotacoes(sRef, aplicar, avisar) {
+  const existe = !window.claude?.use, [c, setC] = useState(() => ler(CH_COT) || {}), [indo, setIndo] = useState(false), trava = useRef(false), fn = useRef();
+  const por = (o) => { const n = { ...(ler(CH_COT) || {}), ...o }; gravar(CH_COT, n); setC(n); return n; };
+  const lista = () => [...new Set(sRef.current.ativos.filter((a) => a.classe !== 'caixa' && TICKER.test(a.ticker)).map((a) => a.ticker))];
+  const buscar = async (manual) => {
+    if (trava.current) return; trava.current = true; setIndo(true);
+    const mes = M.hoje().slice(0, 7), ini = ler(CH_COT) || {}, ok = [], sem = []; let usadas = ini.mes === mes ? ini.usadas || 0 : 0, erro = null;
+    por({ tentativa: Date.now(), mes, usadas });
+    for (const t of lista()) { try { usadas++; const q = await cotar(t, ini.token); q ? ok.push(q) : sem.push(t); } catch (e) { erro = { tipo: e.tipo || 'rede', texto: e.tipo ? e.message : 'A resposta da brapi.dev veio em um formato inesperado.' }; break; } }
+    const r = ok.length ? aplicar(ok) : { n: 0, avisos: [] };
+    por({ usadas, sem: erro ? ini.sem || [] : sem, erro, ...(ok.length || !erro ? { ultima: Date.now() } : {}), ...(r.avisos.length ? { avisos: r.avisos } : {}) });
+    trava.current = false; setIndo(false);
+    if (manual) erro ? avisar(erro.texto, 'erro') : avisar(`${r.n} ${r.n === 1 ? 'preço atualizado' : 'preços atualizados'}${sem.length ? `. Sem cotação: ${sem.join(', ')}` : ''}.`, 'ok');
+  };
+  fn.current = () => { if (!existe || document.hidden || trava.current || sRef.current.exemplo) return;
+    const k = ler(CH_COT) || {}, agora = Date.now(), n = lista().length;
+    if (!k.token || k.erro?.tipo === 'token' || agora - (k.tentativa || 0) < 10 * 6e4) return;
+    if (k.mes === M.hoje().slice(0, 7) && ((k.usadas || 0) + n > M.COTA.mes - 20 || (k.erro?.tipo === 'cota' && agora - k.tentativa < 6 * 36e5))) return;
+    if (M.deveCotar(agora, k.ultima, n)) buscar(false); };
+  useEffect(() => { if (!existe) return; const f = () => fn.current(), h = setInterval(f, 60000); f(); document.addEventListener('visibilitychange', f); return () => { clearInterval(h); document.removeEventListener('visibilitychange', f); }; }, []);
+  return { existe, indo, ligada: existe && !!c.token, c, n: lista().length, buscar, intervalo: M.intervaloCotacao(lista().length),
+    ligar: async (token) => { const t = lista()[0] || 'ITUB4', q = await cotar(t, token); por({ token, erro: null, ultima: 0, tentativa: 0 }); if (!sRef.current.exemplo) buscar(true); return q; },
+    desligar: () => { apagar(CH_COT); setC({}); }, limparAvisos: () => por({ avisos: [] }) };
+}
+
+const quando = (t) => { const d = new Date(t), h = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; return M.hoje(d) === M.hoje() ? `hoje às ${h}` : `em ${dataBR(M.hoje(d))} às ${h}`; };
+const FaixaCotacao = () => {
+  const { cot, s, abrir } = useApp(); if (!cot.existe || !cot.n) return null; const c = cot.c, bt = 'min-h-11 text-[15px] font-semibold underline underline-offset-4 whitespace-nowrap disabled:opacity-45';
+  if (!cot.ligada) return html`<div className="rounded-xl bg-infobg px-4 py-2 mb-5 flex flex-wrap items-center justify-between gap-x-4"><p className="text-[15px] flex-1 min-w-60 py-1"><b>Preços automáticos da B3.</b> Ligue uma vez e o app atualiza ações e FIIs sozinho.</p><button type="button" className=${bt} onClick=${() => abrir('cotacao')}>Ligar</button></div>`;
+  return html`<div className="mb-5 grid gap-2"><div className=${`rounded-xl px-4 py-2 flex flex-wrap items-center justify-between gap-x-4 ${c.erro ? 'bg-avisobg' : 'bg-sup'}`}><p role="status" className="text-[15px] flex-1 min-w-60 py-1">${cot.indo ? 'Buscando preços da B3…' : s.exemplo ? 'Preços automáticos ligados. Eles valem para a sua carteira, não para o exemplo.' : c.erro ? html`<b>${c.erro.texto}</b> ${c.ultima ? `Preços de ${quando(c.ultima).replace(/^em /, '')}.` : ''}` : `Preços da B3 atualizados ${c.ultima ? quando(c.ultima) : 'em instantes'}.`}${!cot.indo && c.sem?.length ? ` Sem cotação para ${c.sem.join(', ')}: edite à mão.` : ''}</p>
+    <div className="flex gap-4"><button type="button" className=${bt} disabled=${cot.indo || s.exemplo} onClick=${() => cot.buscar(true)}>Atualizar agora</button><button type="button" className=${bt} onClick=${() => abrir('cotacao')}>Ajustar</button></div></div>
+    ${c.avisos?.length > 0 && html`<div className="rounded-xl bg-avisobg px-4 py-2 flex flex-wrap items-center justify-between gap-x-4"><p className="text-[15px] flex-1 min-w-60 py-1">${c.avisos.map((a) => `${a.ticker} foi de ${F.r(a.de)} para ${F.r(a.para)}`).join('; ')}. Se houve desdobramento ou grupamento, ajuste a quantidade e o preço médio.</p><button type="button" className=${bt} onClick=${cot.limparAvisos}>Entendi</button></div>`}</div>`;
+};
+
+const JCotacao = ({ fechar }) => {
+  const { cot, avisar } = useApp(), [t, setT] = useState(''), [erro, setErro] = useState(''), [vai, setVai] = useState(false), c = cot.c, link = 'font-semibold underline underline-offset-4';
+  const ligar = async (e) => { e.preventDefault(); const k = t.trim().replace(/^Bearer\s+/i, ''); if (!k) return setErro('Cole o token da brapi.dev.'); if (!/^[\x21-\x7e]+$/.test(k)) return setErro('Este token tem espaços ou caracteres inválidos. Copie de novo.'); setVai(true); setErro(''); try { await cot.ligar(k); fechar(); } catch (x) { setErro(x.message); setVai(false); } };
+  const h = cot.intervalo >= 90 ? `${nf(0, 1)(cot.intervalo / 60)} horas` : `${cot.intervalo} minutos`;
+  return html`<${Janela} titulo="Preços automáticos da B3" sub="Ações e FIIs, pela brapi.dev. O saldo da renda fixa continua manual." fechar=${fechar}><form onSubmit=${ligar} className="grid gap-4">
+    <ol className="list-decimal pl-5 grid gap-1.5 text-[15px]"><li>Crie uma conta gratuita em <a className=${link} href="https://brapi.dev/dashboard" target="_blank" rel="noopener noreferrer">brapi.dev/dashboard</a>.</li><li>No painel, copie o token em Chaves de API.</li><li>Cole aqui e ligue.</li></ol>
+    <${Campo} id="ct-t" rotulo=${cot.ligada ? 'Trocar o token' : 'Token da brapi.dev'} erro=${erro} dica="Fica só neste navegador. Não entra no backup nem no GitHub."><input id="ct-t" type="password" autoComplete="off" className="campo" value=${t} onChange=${(e) => setT(e.target.value)} placeholder=${cot.ligada ? 'Um token já está salvo' : ''} /><//>
+    <p className="text-[15px] text-fraco">Com ${cot.n} ${cot.n === 1 ? 'ativo' : 'ativos'}, o app busca a cada ${h} durante o pregão e uma vez após o fechamento, enquanto estiver aberto. Assim o plano gratuito, de ${nf(0, 0)(M.COTA.mes)} consultas por mês, é suficiente. Os preços têm atraso de cerca de 30 minutos.${cot.ligada ? ` Usadas neste mês, neste aparelho: ${c.mes === M.hoje().slice(0, 7) ? c.usadas || 0 : 0}.` : ''}</p>
+    <${Rodape}>${cot.ligada && html`<${Btn} nu className="!text-critico mr-auto !px-0" onClick=${() => { cot.desligar(); fechar(); avisar('Preços automáticos desligados.', 'ok'); }}>Desligar<//>`}<${Btn} onClick=${fechar}>Cancelar<//><${Btn} forte type="submit" disabled=${vai}>${vai ? 'Testando…' : cot.ligada ? 'Salvar token' : 'Testar e ligar'}<//><//></form><//>`;
+};
+
 /* ---------- aplicativo ---------- */
 const ABAS = [['visao', 'Visão geral', 'Visão'], ['aporte', 'Motor de aporte', 'Aporte'], ['carteira', 'Carteira', 'Carteira'], ['regras', 'Regras', 'Regras'], ['dados', 'Dados', 'Dados']];
 const abaDoHash = () => { const h = location.hash.slice(1); return ABAS.some((a) => a[0] === h) ? h : null; };
@@ -459,6 +523,7 @@ const App = ({ ini }) => {
   useEffect(() => { if (!toast) return; const h = setTimeout(() => setToast(null), toast.desf ? 9000 : 6000); return () => clearTimeout(h); }, [toast]);
   const comitar = (n, msg, quieto) => { pilha.current = [...pilha.current.slice(-29), sRef.current]; trocar(n); nv.mudou(); if (!discoOk && nv.est === 'local') avisar('O navegador não deixou salvar. Exporte o JSON antes de fechar.', 'erro'); else if (msg && !quieto) avisar(msg, 'ok', true); };
   const desfazer = () => { const p = pilha.current.pop(); if (!p) return; trocar(p); nv.mudou(); avisar('Desfeito.', 'ok'); };
+  const cot = useCotacoes(sRef, (l) => { const r = M.aplicarCotacoes(sRef.current, l); if (r.n) { trocar(r.s); nv.mudou(); } return r; }, avisar);
   const ir = (a) => { setAba(a); if (location.hash.slice(1) !== a) { try { history.pushState(null, '', '#' + a); } catch { location.hash = a; } } window.scrollTo(0, 0); };
   useEffect(() => { const h = () => setAba(abaDoHash() || 'visao'), st = (e) => { if (e.key === CH && e.newValue) { try { const n = M.limpar(JSON.parse(e.newValue)); sRef.current = n; setS(n); } catch { /* ignora */ } } }, v = () => { if (!document.hidden) tique((x) => x + 1); };
     addEventListener('hashchange', h); addEventListener('popstate', h); addEventListener('storage', st); document.addEventListener('visibilitychange', v); return () => { removeEventListener('hashchange', h); removeEventListener('popstate', h); removeEventListener('storage', st); document.removeEventListener('visibilitychange', v); }; }, []);
@@ -468,8 +533,8 @@ const App = ({ ini }) => {
   const carregarExemplo = () => { if (!s.exemplo) gravar(CH_ANT, s); limparRasc('motor'); comitar(M.exemplo(), 'Exemplo carregado.'); ir('visao'); };
   const zerar = () => { apagar(CH_ANT); limparRasc('motor'); comitar(M.vazio(), 'Carteira zerada. Comece pelo primeiro ativo.'); ir('visao'); };
   const R = useMemo(() => M.resumo(s), [s]), als = M.alertas(s, F), txt = TEXTO_NUVEM[nv.est];
-  const ctx = { s, R, als, ir, abrir, comitar, avisar, carregarExemplo, voltar, podeVoltar, zerar, nuvem: { rotulo: txt[0], texto: txt[1] } };
-  const Tela = { visao: Visao, aporte: Aporte, carteira: Carteira, regras: Regras, dados: Dados }[aba], J = jan && { ativo: JAtivo, provento: JProvento, venda: JVenda, precos: JPrecos, confirmar: JConfirmar }[jan.tipo];
+  const ctx = { s, R, als, ir, abrir, comitar, avisar, carregarExemplo, voltar, podeVoltar, zerar, cot, nuvem: { rotulo: txt[0], texto: txt[1] } };
+  const Tela = { visao: Visao, aporte: Aporte, carteira: Carteira, regras: Regras, dados: Dados }[aba], J = jan && { ativo: JAtivo, provento: JProvento, venda: JVenda, precos: JPrecos, confirmar: JConfirmar, cotacao: JCotacao }[jan.tipo];
   return html`<${App$.Provider} value=${ctx}><div className="min-h-dvh flex flex-col">
     <header className="faixa sticky top-0 z-20 bg-bg border-b border-linha"><div className="miolo flex flex-wrap items-center gap-x-6">
       <button type="button" onClick=${() => ir('visao')} className="flex items-center gap-2.5 font-extrabold text-[17px] min-h-12"><svg viewBox="0 0 24 24" className="size-6" aria-hidden="true"><path d="M3 19V9" stroke="var(--caixa)" strokeWidth="5" strokeLinecap="round" /><path d="M12 19V5" stroke="var(--acao)" strokeWidth="5" strokeLinecap="round" /><path d="M21 19v-6" stroke="var(--fii)" strokeWidth="5" strokeLinecap="round" /></svg>Playbook de Carteira</button>

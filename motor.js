@@ -88,6 +88,7 @@
       alvo: limitar(num(a.alvo), 0, 100), status: a.status === 'revisar' ? 'revisar' : 'ok',
       precoEm: /^\d{4}-\d\d-\d\d$/.test(a.precoEm) ? a.precoEm : hoje(),
     };
+    if (a.maxAuto && x.max > 0 && classe !== 'caixa') x.maxAuto = true; // máxima veio da cotação, segue atualizando
     if (classe === 'caixa') { x.qtd = cent(x.qtd * (x.preco || 1)); x.pm = 1; x.preco = 1; x.max = 0; }
     return x;
   }
@@ -429,6 +430,47 @@
     return o;
   }
 
+  /* ---------- cotações automáticas ---------- */
+  const COTA = { mes: 1000, folga: 60, diasUteis: 22, abre: 10 * 60, fecha: 18 * 60 + 30, minimo: 30 };
+
+  /* Relógio de São Paulo, esteja o aparelho em que fuso estiver. */
+  function relogioB3(t) {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(t)).map((x) => [x.type, x.value]));
+    const d = `${p.year}-${p.month}-${p.day}`, s = new Date(d + 'T12:00Z').getUTCDay();
+    return { d, min: +p.hour * 60 + +p.minute, util: s > 0 && s < 6 };
+  }
+
+  /* Com 1 ativo por consulta, espaça as rodadas do pregão para a cota do mês durar. Reserva uma para o fechamento. */
+  function intervaloCotacao(n) {
+    const porDia = (COTA.mes - COTA.folga) / COTA.diasUteis, rodadas = Math.max(1, Math.floor(porDia / Math.max(1, n)) - 1);
+    return Math.max(COTA.minimo, Math.ceil((COTA.fecha - COTA.abre) / rodadas));
+  }
+
+  /* Durante o pregão, a cada intervalo. Fora dele, uma vez só, para pegar o último fechamento. */
+  function deveCotar(agora, ultima, n) {
+    if (!n) return false; if (!ultima) return true;
+    const a = relogioB3(agora);
+    if (a.util && a.min >= COTA.abre && a.min < COTA.fecha) return agora - ultima >= intervaloCotacao(n) * 6e4;
+    let f = agora - (a.min - COTA.fecha) * 6e4; // hoje às 18h30
+    if (a.min < COTA.fecha) f -= 864e5;
+    while (!relogioB3(f).util) f -= 864e5;
+    return ultima < f;
+  }
+
+  /* lista: [{ ticker, preco, max, em }]. Só mexe em ações e FIIs que ainda estão na carteira. */
+  function aplicarCotacoes(s0, lista) {
+    const s = copia(s0), avisos = []; let n = 0;
+    for (const c of lista) for (const a of s.ativos) {
+      if (a.classe === 'caixa' || a.ticker !== c.ticker || !(c.preco > 0)) continue;
+      const var_ = a.preco > 0 ? (c.preco / a.preco - 1) * 100 : 0;
+      if (Math.abs(var_) >= 35) avisos.push({ ticker: a.ticker, de: a.preco, para: c.preco });
+      a.preco = c.preco; a.precoEm = c.em || hoje(); n++;
+      if (c.max > 0 && (!a.max || a.maxAuto)) { a.max = c.max; a.maxAuto = true; }
+      if (a.max && a.preco > a.max) a.max = a.preco;
+    }
+    return { s: n ? fotografar(s) : s0, n, avisos };
+  }
+
   /* ---------- exemplo ---------- */
   function exemplo() {
     const s = vazio(), h = new Date(), mes = (n, dia) => hoje(new Date(h.getFullYear(), h.getMonth() - n, dia));
@@ -444,5 +486,5 @@
     return fotografar(s);
   }
 
-  raiz.Motor = { CLASSES, BLOCOS, REGRAS, hoje, id, copia, cent, lerNumero, vazio, limpar, limparAtivo, limparRegras, resumo, plano, conferir, executar, provento, simularVenda, vender, estornarProvento, ajustarAlvos, fotografar, doMes, alertas, cicloAtual, virarCiclo, csvPosicoes, csvLancamentos, lerCSV, aplicarCSV, lerPrecos, exemplo, degrauDe, ordenar, diasEntre };
+  raiz.Motor = { CLASSES, BLOCOS, REGRAS, hoje, id, copia, cent, lerNumero, vazio, limpar, limparAtivo, limparRegras, resumo, plano, conferir, executar, provento, simularVenda, vender, estornarProvento, ajustarAlvos, fotografar, doMes, alertas, cicloAtual, virarCiclo, csvPosicoes, csvLancamentos, lerCSV, aplicarCSV, lerPrecos, exemplo, degrauDe, ordenar, diasEntre, COTA, relogioB3, intervaloCotacao, deveCotar, aplicarCotacoes };
 })(typeof window !== 'undefined' ? window : globalThis);
